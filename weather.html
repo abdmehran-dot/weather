@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Telegram Chat Weather Widget</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', 'Vazirmatn', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #cfd6f4;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    /* Subtle Telegram doodle wallpaper background */
+    .tg-wallpaper {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 15% 20%, rgba(213, 198, 245, 0.75), transparent 50%),
+        radial-gradient(circle at 85% 30%, rgba(182, 211, 248, 0.75), transparent 52%),
+        radial-gradient(circle at 50% 85%, rgba(218, 200, 242, 0.8), transparent 55%),
+        linear-gradient(160deg, #cdd4f2 0%, #c8d2f0 50%, #d5c9ee 100%);
+    }
+
+    .tg-wallpaper::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      opacity: 0.22;
+      background-image: url("data:image/svg+xml,%3Csvg width='160' height='160' viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%236c73a8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M25 28c6-6 16-6 22 0s6 16 0 22l-11 11-11-11c-6-6-6-16 0-22z'/%3E%3Ccircle cx='120' cy='35' r='12'/%3E%3Cpath d='M115 35l4 4 7-8'/%3E%3Cpath d='M30 115l12-22 12 22z'/%3E%3Cpath d='M105 115c0-8 18-8 18 0 0 6-9 14-9 14s-9-8-9-14z'/%3E%3Cpath d='M74 72l6-12 6 12 13 2-9 9 2 13-12-6-12 6 2-13-9-9z'/%3E%3C/g%3E%3C/svg%3E");
+      background-size: 160px 160px;
+    }
+
+    /* Telegram message bubble wrapper */
+    .tg-bubble-wrap {
+      position: relative;
+      z-index: 10;
+      width: 92vw;
+      max-width: 390px;
+      filter: drop-shadow(0 14px 28px rgba(48, 58, 98, 0.22));
+    }
+
+    /* Outer white Telegram message bubble frame with bottom-left tail */
+    .tg-bubble {
+      position: relative;
+      background: #ffffff;
+      border-radius: 22px 22px 22px 6px;
+      padding: 5px;
+    }
+
+    .tg-bubble::before {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: -9px;
+      width: 14px;
+      height: 18px;
+      background: #ffffff;
+      clip-path: path("M 14 0 L 14 18 L 0 18 C 7 16 12 10 14 0 Z");
+    }
+
+    /* Weather Card Container */
+    .weather-card {
+      position: relative;
+      width: 100%;
+      height: 296px;
+      border-radius: 18px;
+      overflow: hidden;
+      padding: 18px 18px 14px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      color: #ffffff;
+      transition: background 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Dynamic sky themes */
+    .sky-rain {
+      background: linear-gradient(165deg, #6b8199 0%, #7d93ab 48%, #8ea4bc 100%);
+    }
+
+    .sky-drizzle {
+      background: linear-gradient(165deg, #6683a3 0%, #7a98b8 48%, #8eaacc 100%);
+    }
+
+    .sky-cloudy {
+      background: linear-gradient(165deg, #5c84b2 0%, #729bc7 48%, #89b0da 100%);
+    }
+
+    .sky-partly {
+      background: linear-gradient(165deg, #4384cb 0%, #5e9ee0 50%, #7cb6ee 100%);
+    }
+
+    .sky-sunny {
+      background: linear-gradient(165deg, #2d7cd6 0%, #4897ea 52%, #6cb2f7 100%);
+    }
+
+    /* Subtle ambient light glow */
+    .sky-glow {
+      position: absolute;
+      top: -40px;
+      right: -30px;
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 70%);
+      pointer-events: none;
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+
+    /* Animated 3D-style Sun */
+    .sun-orb {
+      position: absolute;
+      top: 22px;
+      right: 52px;
+      width: 74px;
+      height: 74px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #fff6b3 0%, #ffd54f 45%, #ffb300 100%);
+      box-shadow:
+        0 0 32px rgba(255, 213, 79, 0.85),
+        0 0 64px rgba(255, 179, 0, 0.45);
+      transition: all 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Layered 3D fluffy clouds */
+    .clouds-stage {
+      position: absolute;
+      top: 10px;
+      right: -18px;
+      width: 235px;
+      height: 155px;
+      pointer-events: none;
+      z-index: 2;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.6s ease;
+    }
+
+    .cloud-back {
+      position: absolute;
+      top: 6px;
+      right: 8px;
+      width: 165px;
+      height: 95px;
+      animation: floatSlow 7s ease-in-out infinite;
+      opacity: 0.85;
+    }
+
+    .cloud-front {
+      position: absolute;
+      top: 24px;
+      right: 18px;
+      width: 195px;
+      height: 112px;
+      animation: floatMain 5.5s ease-in-out infinite;
+      filter: drop-shadow(0 12px 16px rgba(34, 52, 78, 0.18));
+    }
+
+    @keyframes floatMain {
+      0%, 100% { transform: translateY(0px) translateX(0px); }
+      50% { transform: translateY(-5px) translateX(-4px); }
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) translateX(0px); }
+      50% { transform: translateY(4px) translateX(5px); }
+    }
+
+    /* Rain / Drizzle canvas layer */
+    #rainCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 3;
+      transition: opacity 0.5s ease;
+    }
+
+    /* Top Info Typography */
+    .info-layer {
+      position: relative;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .city-title {
+      font-size: 19px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      text-shadow: 0 1px 6px rgba(25, 42, 68, 0.18);
+    }
+
+    .temp-main {
+      font-size: 66px;
+      font-weight: 300;
+      line-height: 1.02;
+      letter-spacing: -0.04em;
+      margin-top: 2px;
+      text-shadow: 0 2px 12px rgba(25, 42, 68, 0.16);
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+
+    .temp-pop {
+      transform: translateY(-3px) scale(1.03);
+      opacity: 0.7;
+    }
+
+    .condition-line {
+      font-size: 14px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.94);
+      margin-top: 4px;
+      text-shadow: 0 1px 4px rgba(25, 42, 68, 0.15);
+    }
+
+    .high-low-line {
+      font-size: 13px;
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.78);
+      margin-top: 2px;
+      letter-spacing: 0.01em;
+    }
+
+    /* Frosted Glass Hourly Strip */
+    .hourly-bar {
+      position: relative;
+      z-index: 6;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 3px;
+      background: rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: 15px;
+      padding: 5px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+
+    .hour-slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 2px;
+      border-radius: 11px;
+      cursor: pointer;
+      transition: background 0.25s ease, transform 0.15s ease;
+      background: transparent;
+      border: none;
+      color: #ffffff;
+    }
+
+    .hour-slot:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .hour-slot:active {
+      transform: scale(0.95);
+    }
+
+    .hour-slot.active {
+      background: rgba(255, 255, 255, 0.26);
+      box-shadow: 0 2px 8px rgba(24, 39, 66, 0.12);
+    }
+
+    .slot-time {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.9);
+      white-space: nowrap;
+    }
+
+    .hour-slot.active .slot-time {
+      font-weight: 600;
+      color: #ffffff;
+    }
+
+    .slot-icon {
+      width: 24px;
+      height: 24px;
+      margin: 5px 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .slot-temp {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+
+    /* Message timestamp badge inside bottom-right of card */
+    .msg-meta {
+      position: absolute;
+      bottom: 8px;
+      right: 12px;
+      z-index: 7;
+      font-size: 10.5px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.78);
+      background: rgba(22, 34, 56, 0.24);
+      padding: 1px 6px;
+      border-radius: 8px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="tg-wallpaper"></div>
+
+  <!-- Quick City Switcher Pill (Preview helper) -->
+  <div class="relative z-10 mb-4 flex items-center gap-1.5 rounded-full bg-white/80 p-1 shadow-md backdrop-blur-md">
+    <button id="btnBarcelona" onclick="switchCity('barcelona')" class="rounded-full bg-[#3b82f6] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition">
+      Barcelona (Demo)
+    </button>
+    <button id="btnKermanshah" onclick="switchCity('kermanshah')" class="rounded-full px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white/70">
+      کرمانشاه (Baymax)
+    </button>
+  </div>
+
+  <!-- Telegram Chat Message Bubble -->
+  <div class="tg-bubble-wrap">
+    <div class="tg-bubble">
+      <div id="weatherCard" class="weather-card sky-rain">
+        <div id="skyGlow" class="sky-glow"></div>
+
+        <!-- Sun (emerges during sunny hours) -->
+        <div id="sunOrb" class="sun-orb" style="opacity: 0; transform: scale(0.6) translate(15px, 18px);"></div>
+
+        <!-- Layered 3D Fluffy Clouds -->
+        <div id="cloudsStage" class="clouds-stage">
+          <!-- Back Cloud -->
+          <svg class="cloud-back" viewBox="0 0 200 120" fill="none">
+            <defs>
+              <linearGradient id="cloudBackGrad" x1="100" y1="10" x2="100" y2="110" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+                <stop offset="100%" stop-color="#dbe6f4" stop-opacity="0.78" />
+              </linearGradient>
+            </defs>
+            <path d="M48 98h104c21 0 38-15 38-34 0-17-13-31-30-33C154 14 137 4 117 4 94 4 75 19 70 40c-4-1-8-2-12-2-19 0-34 14-34 31 0 16 11 29 24 29z" fill="url(#cloudBackGrad)" />
+          </svg>
+
+          <!-- Front Fluffy Cloud -->
+          <svg class="cloud-front" viewBox="0 0 240 140" fill="none">
+            <defs>
+              <radialGradient id="cloudMainGrad" cx="45%" cy="25%" r="75%">
+                <stop offset="0%" stop-color="#ffffff" />
+                <stop offset="65%" stop-color="#f2f6fc" />
+                <stop offset="100%" stop-color="#cfdced" />
+              </radialGradient>
+            </defs>
+            <path d="M52 122h136c25 0 44-18 44-41 0-21-16-38-37-40C188 18 167 4 142 4c-28 0-51 19-57 45-5-2-11-3-17-3-24 0-43 18-43 40 0 20 12 36 27 36z" fill="url(#cloudMainGrad)" />
+          </svg>
+        </div>
+
+        <!-- Animated Rain Canvas -->
+        <canvas id="rainCanvas"></canvas>
+
+        <!-- Top Left Weather Info -->
+        <div class="info-layer">
+          <div id="cityName" class="city-title">Barcelona</div>
+          <div id="mainTemp" class="temp-main">18°</div>
+          <div id="conditionText" class="condition-line">Now · Light rain</div>
+          <div id="highLowText" class="high-low-line">H:24° &nbsp;L:15°</div>
+        </div>
+
+        <!-- Bottom Hourly Forecast Pill Bar -->
+        <div id="hourlyBar" class="hourly-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Helper hint below card -->
+  <p class="relative z-10 mt-4 px-4 text-center text-xs font-medium text-slate-600/90">
+    روی ساعت‌های پایین ویجت (Now تا 5 PM) کلیک کن تا تغییر وضعیت آب‌وهوا و انیمیشن رو ببینی ✨
+  </p>
+
+  <script>
+    // Initialize Telegram Mini App SDK if opened inside Telegram
+    if (window.Telegram && window.Telegram.WebApp) {
+      window.Telegram.WebApp.ready();
+      window.Telegram.WebApp.expand();
+    }
+
+    const CITIES = {
+      barcelona: {
+        name: "Barcelona",
+        dir: "ltr",
+        highLow: "H:24°  L:15°",
+        slots: [
+          { time: "Now",  temp: 18, cond: "Now · Light rain",     sky: "sky-rain",    rain: 55, sun: 0,   cloudShift: 0,  icon: "rain" },
+          { time: "1 PM", temp: 19, cond: "1 PM · Drizzle",       sky: "sky-drizzle", rain: 28, sun: 0.1, cloudShift: 4,  icon: "drizzle" },
+          { time: "2 PM", temp: 21, cond: "2 PM · Mostly cloudy", sky: "sky-cloudy",  rain: 0,  sun: 0.35,cloudShift: 10, icon: "cloudy" },
+          { time: "3 PM", temp: 23, cond: "3 PM · Partly sunny",  sky: "sky-partly",  rain: 0,  sun: 0.85,cloudShift: 22, icon: "partly" },
+          { time: "4 PM", temp: 24, cond: "4 PM · Sunny",         sky: "sky-sunny",   rain: 0,  sun: 1,   cloudShift: 38, icon: "sunny" },
+          { time: "5 PM", temp: 23, cond: "5 PM · Clear sky",     sky: "sky-sunny",   rain: 0,  sun: 1,   cloudShift: 44, icon: "sunny" }
+        ]
+      },
+      kermanshah: {
+        name: "کرمانشاه · Kermanshah",
+        dir: "ltr",
+        highLow: "بیشینه: ۲۱°   کمینه: ۱۱°",
+        slots: [
+          { time: "الان",  temp: 16, cond: "الان · بارش خفیف",   sky: "sky-rain",    rain: 50, sun: 0,   cloudShift: 0,  icon: "rain" },
+          { time: "۱۳:۰۰", temp: 17, cond: "۱۳:۰۰ · نم‌نم باران", sky: "sky-drizzle", rain: 24, sun: 0.1, cloudShift: 5,  icon: "drizzle" },
+          { time: "۱۴:۰۰", temp: 19, cond: "۱۴:۰۰ · نیمه‌ابری",   sky: "sky-cloudy",  rain: 0,  sun: 0.4, cloudShift: 12, icon: "cloudy" },
+          { time: "۱۵:۰۰", temp: 20, cond: "۱۵:۰۰ · آفتابی و ابری", sky: "sky-partly", rain: 0,  sun: 0.85,cloudShift: 24, icon: "partly" },
+          { time: "۱۶:۰۰", temp: 21, cond: "۱۶:۰۰ · آفتابی",      sky: "sky-sunny",   rain: 0,  sun: 1,   cloudShift: 38, icon: "sunny" },
+          { time: "۱۷:۰۰", temp: 19, cond: "۱۷:۰۰ · صاف",        sky: "sky-sunny",   rain: 0,  sun: 1,   cloudShift: 44, icon: "sunny" }
+        ]
+      }
+    };
+
+    let currentCity = "barcelona";
+    let activeSlotIndex = 0;
+
+    // SVG Icons matching the hourly strip
+    function getSlotIconSVG(type) {
+      if (type === "rain") {
+        return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+          <path d="M6.5 15.5h11a3.5 3.5 0 0 0 .4-6.98A5 5 0 0 0 8.2 7.2 4 4 0 0 0 6.5 15.5z" fill="#fff"/>
+          <path d="M8.5 18l-1 2.5M12 18l-1 2.5M15.5 18l-1 2.5" stroke="#bfe0ff" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>`;
+      }
+      if (type === "drizzle") {
+        return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+          <path d="M6.5 15.5h11a3.5 3.5 0 0 0 .4-6.98A5 5 0 0 0 8.2 7.2 4 4 0 0 0 6.5 15.5z" fill="#fff"/>
+          <circle cx="9" cy="18.8" r="1" fill="#bfe0ff"/>
+          <circle cx="12.5" cy="19.6" r="1" fill="#bfe0ff"/>
+          <circle cx="15.5" cy="18.5" r="1" fill="#bfe0ff"/>
+        </svg>`;
+      }
+      if (type === "cloudy") {
+        return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+          <path d="M6.5 16.5h11a3.5 3.5 0 0 0 .4-6.98A5 5 0 0 0 8.2 8.2 4 4 0 0 0 6.5 16.5z" fill="#fff"/>
+        </svg>`;
+      }
+      if (type === "partly") {
+        return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+          <circle cx="15.5" cy="8.5" r="4" fill="#ffd54f"/>
+          <path d="M5.5 17.5h10a3 3 0 0 0 .35-5.98 4.3 4.3 0 0 0-8.35-1.15A3.4 3.4 0 0 0 5.5 17.5z" fill="#fff"/>
+        </svg>`;
+      }
+      return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+        <circle cx="12" cy="12" r="5" fill="#ffd54f"/>
+        <g stroke="#ffd54f" stroke-width="1.8" stroke-linecap="round">
+          <path d="M12 3.2v2M12 18.8v2M3.2 12h2M18.8 12h2M5.8 5.8l1.4 1.4M16.8 16.8l1.4 1.4M18.2 5.8l-1.4 1.4M7.2 16.8l-1.4 1.4"/>
+        </g>
+      </svg>`;
+    }
+
+    // Rain particle system
+    const canvas = document.getElementById("rainCanvas");
+    const ctx = canvas.getContext("2d");
+    let raindrops = [];
+    let targetRainCount = 55;
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = rect.width;
+      canvas.height = rect.height;
+    }
+    window.addEventListener("resize", resizeCanvas);
+
+    function createDrop() {
+      return {
+        x: Math.random() * (canvas.width + 60) - 20,
+        y: Math.random() * canvas.height,
+        len: 10 + Math.random() * 12,
+        speed: 4.5 + Math.random() * 4,
+        opacity: 0.16 + Math.random() * 0.24
+      };
+    }
+
+    function syncDrops() {
+      while (raindrops.length < targetRainCount) {
+        raindrops.push(createDrop());
+      }
+      if (raindrops.length > targetRainCount) {
+        raindrops.length = targetRainCount;
+      }
+    }
+
+    function animateRain() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (raindrops.length > 0) {
+        ctx.lineWidth = 1.25;
+        ctx.lineCap = "round";
+        for (let i = 0; i < raindrops.length; i++) {
+          const d = raindrops[i];
+          ctx.strokeStyle = `rgba(235, 245, 255, ${d.opacity})`;
+          ctx.beginPath();
+          ctx.moveTo(d.x, d.y);
+          ctx.lineTo(d.x - d.len * 0.22, d.y + d.len);
+          ctx.stroke();
+
+          d.x -= d.speed * 0.22;
+          d.y += d.speed;
+          if (d.y > canvas.height) {
+            d.y = -15;
+            d.x = Math.random() * (canvas.width + 60) - 20;
+          }
+        }
+      }
+      requestAnimationFrame(animateRain);
+    }
+
+    function renderHourlySlots() {
+      const city = CITIES[currentCity];
+      const bar = document.getElementById("hourlyBar");
+      bar.innerHTML = "";
+
+      city.slots.forEach((slot, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "hour-slot" + (idx === activeSlotIndex ? " active" : "");
+        btn.innerHTML = `
+          <span class="slot-time">${slot.time}</span>
+          <span class="slot-icon">${getSlotIconSVG(slot.icon)}</span>
+          <span class="slot-temp">${slot.temp}°</span>
+        `;
+        btn.addEventListener("click", () => selectSlot(idx));
+        bar.appendChild(btn);
+      });
+    }
+
+    function selectSlot(idx) {
+      activeSlotIndex = idx;
+      const city = CITIES[currentCity];
+      const slot = city.slots[idx];
+
+      // Update active pill highlight
+      const buttons = document.querySelectorAll(".hour-slot");
+      buttons.forEach((b, i) => b.classList.toggle("active", i === idx));
+
+      // Animate temperature update
+      const tempEl = document.getElementById("mainTemp");
+      tempEl.classList.add("temp-pop");
+      setTimeout(() => {
+        tempEl.textContent = `${slot.temp}°`;
+        tempEl.classList.remove("temp-pop");
+      }, 110);
+
+      // Update text & sky gradient
+      document.getElementById("cityName").textContent = city.name;
+      document.getElementById("conditionText").textContent = slot.cond;
+      document.getElementById("highLowText").textContent = city.highLow;
+
+      const card = document.getElementById("weatherCard");
+      card.className = `weather-card ${slot.sky}`;
+
+      // Sun & Cloud transitions
+      const sunOrb = document.getElementById("sunOrb");
+      const cloudsStage = document.getElementById("cloudsStage");
+      sunOrb.style.opacity = slot.sun;
+      sunOrb.style.transform = slot.sun > 0.5
+        ? "scale(1) translate(0px, 0px)"
+        : "scale(0.65) translate(14px, 16px)";
+
+      cloudsStage.style.transform = `translateX(${slot.cloudShift}px) scale(${slot.sun > 0.8 ? 0.88 : 1})`;
+      cloudsStage.style.opacity = slot.sun > 0.8 ? "0.78" : "1";
+
+      // Update rain intensity
+      targetRainCount = slot.rain;
+      syncDrops();
+    }
+
+    function switchCity(cityKey) {
+      currentCity = cityKey;
+      const btnB = document.getElementById("btnBarcelona");
+      const btnK = document.getElementById("btnKermanshah");
+
+      if (cityKey === "barcelona") {
+        btnB.className = "rounded-full bg-[#3b82f6] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition";
+        btnK.className = "rounded-full px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white/70";
+      } else {
+        btnK.className = "rounded-full bg-[#3b82f6] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition";
+        btnB.className = "rounded-full px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white/70";
+      }
+
+      renderHourlySlots();
+      selectSlot(activeSlotIndex);
+    }
+
+    window.onload = function () {
+      resizeCanvas();
+      renderHourlySlots();
+      selectSlot(0);
+      animateRain();
+    };
+  </script>
+</body>
+</html>
